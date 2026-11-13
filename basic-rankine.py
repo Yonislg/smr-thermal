@@ -4,17 +4,17 @@ import matplotlib.pyplot as plt
 
 
 class rankineCycle:
-    def __init__(self, Q_H, T_H):
+    def __init__(self, Q_H, T_H, T_turbine, T_cold, P_low):
         self.Q_h = Q_H
         # Initial temperature
-        self.T_H = T_H
+        self.T_H = T_H + 273.15
         # fixed parameters
         self.P_high = 6
-        self.T_3 = 275.6 + 273.15
-        self.T_4 = 41.5 + 273.15
-        self.P_low = 0.008
+        self.T_3 = T_turbine + 273.15
+        self.T_4 = T_cold + 273.15
+        self.P_low = P_low
         # Heat exchanger parameters
-        self.UA = Q_H/(T_H - self.T_3)
+        self.UA = Q_H/(self.T_H - self.T_3)
         self.Ceff = 500  # Heat capacity
         # Isentropic compression in pump
         cooled_liquid = IAPWS95(T=self.T_4, x=0, P=self.P_low)
@@ -61,13 +61,16 @@ class rankineCycle:
 
 
 Q_h = 1000
-T_h = 315 + 273.15
+T_h = 315 
+T_turbine = 275.6
+T_cold = 41.5
+P_low = 0.008
 dt = 1
 steps = 31
 Q_plan = np.linspace(1000,995,steps)
 time = np.arange(steps)
 
-nuke = rankineCycle(Q_h,T_h)
+nuke = rankineCycle(Q_h,T_h, T_turbine, T_cold, P_low)
 history = nuke.simulate(Q_plan[1:],dt)
 history['reactor power'] = Q_plan
 print('Output power: %d W' % nuke.w_T)
