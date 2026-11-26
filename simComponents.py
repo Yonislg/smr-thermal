@@ -15,6 +15,7 @@ from scipy.optimize import root
 class heatExchanger:
     def __init__(self, UA,Th_i,Th_o,Tc_i,Tc_o, mh, mc, n,P_primary,P_secondary):
         self.UA = UA
+        self.ua = UA/n
         self.Th_i = Th_i
         self.Th_o = Th_o
         self.Tc_i = Tc_i
@@ -32,16 +33,15 @@ class heatExchanger:
 
 
     def meanlog(self):
-        self.Td1 = self.Th_o -self.Tc_o
-        self.Td2 = self.Th_i -self.Tc_i
-        self.Tlm = (self.Td1 -self.Td2)/np.log(self.Td1/self.Td2)
+        Td1 = self.Th_o -self.Tc_o
+        Td2 = self.Th_i -self.Tc_i
+        self.Tlm = (Td1 -Td2)/np.log(Td1/Td2)
         return self.Tlm
 
     def discretized_equations(self,x):
 
         Hh = x[:self.n]
         Hc = x[self.n:]
-        ua = self.UA/self.n
         Rh = np.zeros(self.n)
         Rc = np.zeros(self.n)
 
@@ -56,12 +56,12 @@ class heatExchanger:
             Th = IAPWS95(h=Hh[i],P=self.P_primary).T
             Tc = IAPWS95(h=Hc[i],P=self.P_secondary).T
 
-            q = ua*(Th-Tc)
+            q = self.ua*(Th-Tc)
   
             Rh[i] = self.mh *  (Hh_in - Hh[i]) - q
             Rc[i] = self.mc *  (Hc_in - Hc[i]) + q
 
-            return np.concatenate([Rh, Rc])
+        return np.concatenate([Rh, Rc])
 
     def initial_values(self):
         #inital guess
@@ -78,10 +78,25 @@ class heatExchanger:
 
         solution = root(self.discretized_equations, x0)
 
-        return solution
+        self.Hh = solution.x[:self.n]
+        self.Hc = solution.x[self.n:]
+
+        return self.Hh,self.Hc
+
+    def heat_flux(self):
+        Q = 0
+        for i in range(self.n):
+            Th = IAPWS95(h=self.Hh[i],P=self.P_primary).T
+            Tc = IAPWS95(h=self.Hc[i],P=self.P_secondary).T
+            
+            q = self.ua*(Th-Tc)
+            Q += q
+
+        return Q
 
 
 # standard steamgenerator parameters pwr
+N = 5 # number of elements
 # primary side
 P_primary = 15.5
 T_primary_in = 315 + 273.15
@@ -100,7 +115,7 @@ h2 = IAPWS95(T=T_primary_out,P=P_primary).h
 h3 = IAPWS95(T=T_secondary_in ,P=P_secondary).h
 h4 = IAPWS95(T=T_secondary_out ,P=P_secondary).h
 
-
+print(h1,h2,h3,h4)
 
 mh = 1000/(h1-h2)
 mc = 1000/(h3-h4)
@@ -111,10 +126,14 @@ steamgenerator = heatExchanger(UA=UA,
                                Tc_o = T_secondary_out,
                                mh = mh,
                                mc = mc,
-                               n = 3,
+                               n = N,
                                P_primary = P_primary,
                                P_secondary = P_secondary)
 
-init_values=steamgenerator.initial_values()
-print(init_values)
-    
+steamgenerator.initial_values()
+print(steamgenerator.Hh)
+print(steamgenerator.Hc)
+Q = steamgenerator.heat_flux()
+Q_analytical = steamgenerator.meanlog()*UA
+
+print(Q,Q_analytical)
