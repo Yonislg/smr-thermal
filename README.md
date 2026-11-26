@@ -25,8 +25,8 @@ The following parameters for the cycle are chosen:
 |-|-|-|-|
 | Q_H | 1000 | W | Nuclear thermal power |
 | P_high | 6 | MPa | Turbine inlet pressure |
-| T_3 | 275 | C | Turbine inlet Temperature |
-| T_4 | 40 | C | Turbine outlet Temperature |
+| T_3 | 275.6 | C | Turbine inlet Temperature |
+| T_4 | 41.5 | C | Turbine outlet Temperature |
 | P_low | 0.008 | MPa | Turbine outlet pressure |
 
 ## Thermal inertia
@@ -50,3 +50,9 @@ For simplicity, the typical primary inlet temperature is used as $T_H$, and $T_3
 | M_H C_H | 500 | MJ/K | Heat capacity |
 
 Time integration uses forward euler for $T_H$
+
+## Thermal storage
+
+Now we model a thermal storage in between steam generator and the turbine for the scenario where there is a required reduction in turbine power. 
+
+This storage is a molten salt tank kept at a higher temperature than the turbine temperature. On one side steam from the steam generator is isentropically compressed before passing through a heat exchanger that heats up the molten salt. On the other side heat is extracted from the molten salt by the loop that passes to the turbine.

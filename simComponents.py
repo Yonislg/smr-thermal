@@ -13,7 +13,7 @@ from scipy.optimize import root
 
 
 class heatExchanger:
-    def __init__(self, UA,Th_i,Th_o,Tc_i,Tc_o, mh, mc, n,cp):
+    def __init__(self, UA,Th_i,Th_o,Tc_i,Tc_o, mh, mc, n,P_primary,P_secondary):
         self.UA = UA
         self.Th_i = Th_i
         self.Th_o = Th_o
@@ -22,7 +22,13 @@ class heatExchanger:
         self.mh = mh
         self.mc = mc
         self.n = n
-        self.cp = cp
+        self.P_primary = P_primary
+        self.P_secondary = P_secondary
+
+        self.primary_hotleg = IAPWS95(T=self.Th_i,P=P_primary)
+        self.primary_coldleg = IAPWS95(T=self.Th_o,P=P_primary)
+        self.secondary_hotleg = IAPWS95(T=self.Tc_i,P=P_secondary)
+        self.secondary_coldleg = IAPWS95(T=self.Tc_o,P=P_secondary)
 
 
     def meanlog(self):
@@ -33,40 +39,82 @@ class heatExchanger:
 
     def discretized_equations(self,x):
 
-        Th = x[:self.n]
-        Tc = x[self.n:]
-        
+        Hh = x[:self.n]
+        Hc = x[self.n:]
         ua = self.UA/self.n
         Rh = np.zeros(self.n)
         Rc = np.zeros(self.n)
 
         for i in range(self.n):
             if i == 0:
-                Th_in = self.Th_i
-                Tc_in = self.Tc_i
+                Hh_in = self.primary_hotleg.h
+                Hc_in = self.secondary_coldleg.h
             else:
-                Th_in = Th[i-1]
-                Tc_in = Tc[i-1]
+                Hh_in = Hh[i-1]
+                Hc_in = Hc[i-1]
 
-            q = ua*Th[i]-Tc[i]
+            Th = IAPWS95(h=Hh[i],P=self.P_primary).T
+            Tc = IAPWS95(h=Hc[i],P=self.P_secondary).T
+
+            q = ua*(Th-Tc)
   
-            Rh[i] = self.mh * self.cp * (Th_in - Th[i]) - q
-            Rc[i] = self.mc * self.cp * (Tc_in - Tc[i]) + q
+            Rh[i] = self.mh *  (Hh_in - Hh[i]) - q
+            Rc[i] = self.mc *  (Hc_in - Hc[i]) + q
 
             return np.concatenate([Rh, Rc])
 
     def initial_values(self):
         #inital guess
-        Th = np.linspace(self.Th_i,self.Th_o,self.n)
-        Tc = np.linspace(self.Tc_i,self.Tc_o,self.n)
 
-        x0 = np.concatenate([Th, Tc])
+        Hh = np.linspace(self.primary_hotleg.h,
+                         self.primary_coldleg.h,
+                         self.n)
+        Hc = np.linspace(self.secondary_coldleg.h,
+                         self.secondary_hotleg.h,
+                         self.n)
+
+        x0 = np.concatenate([Hh, Hc])
+        print(x0)
 
         solution = root(self.discretized_equations, x0)
 
         return solution
 
 
+# standard steamgenerator parameters pwr
+# primary side
+P_primary = 15.5
+T_primary_in = 315 + 273.15
+T_primary_out = 285 + 273.15
+# Secondary side
+P_secondary = 6
+T_secondary_in = 220 + 273.15
+T_secondary_out = 275.6 + 273.15
+
+# Heat capacity
+UA = 500
+
+#mass flow assuming Q = 1000
+h1 = IAPWS95(T=T_primary_in,P=P_primary).h
+h2 = IAPWS95(T=T_primary_out,P=P_primary).h
+h3 = IAPWS95(T=T_secondary_in ,P=P_secondary).h
+h4 = IAPWS95(T=T_secondary_out ,P=P_secondary).h
 
 
+
+mh = 1000/(h1-h2)
+mc = 1000/(h3-h4)
+steamgenerator = heatExchanger(UA=UA,
+                               Th_i = T_primary_in,
+                               Th_o = T_primary_out,
+                               Tc_i = T_secondary_in,
+                               Tc_o = T_secondary_out,
+                               mh = mh,
+                               mc = mc,
+                               n = 3,
+                               P_primary = P_primary,
+                               P_secondary = P_secondary)
+
+init_values=steamgenerator.initial_values()
+print(init_values)
     
