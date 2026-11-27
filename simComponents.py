@@ -1,4 +1,4 @@
-from iapws import IAPWS95
+from iapws import IAPWS97
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -26,17 +26,24 @@ class heatExchanger:
         self.P_primary = P_primary
         self.P_secondary = P_secondary
 
-        self.primary_hotleg = IAPWS95(T=self.Th_i,P=P_primary)
-        self.primary_coldleg = IAPWS95(T=self.Th_o,P=P_primary)
-        self.secondary_hotleg = IAPWS95(T=self.Tc_i,P=P_secondary)
-        self.secondary_coldleg = IAPWS95(T=self.Tc_o,P=P_secondary)
+        self.primary_hotleg = IAPWS97(T=self.Th_i,P=P_primary)
+        self.primary_coldleg = IAPWS97(T=self.Th_o,P=P_primary)
+        self.secondary_hotleg = IAPWS97(T=self.Tc_o,P=P_secondary)
+        self.secondary_coldleg = IAPWS97(T=self.Tc_i,P=P_secondary)
 
 
-    def meanlog(self):
-        Td1 = self.Th_o -self.Tc_o
-        Td2 = self.Th_i -self.Tc_i
-        self.Tlm = (Td1 -Td2)/np.log(Td1/Td2)
-        return self.Tlm
+    def meanlog(ThL,TcL,Th0,Tc0):
+        """
+        mean log temperature difference formula for two stream steady flow
+        :param ThL: Temperature of hot/primary side at end of exchanger x = L
+        :param TcL: Temperature of cold/secondary side at end of exchanger x = L
+        :param ThL: Temperature of hot/primary side at start of exchanger x = 0
+        :param TcL: Temperature of cold/secondary side at start of exchanger x = 0
+        """
+        Td1 = ThL - TcL
+        Td2 = Th0 - Tc0
+        Tlm = (Td1 -Td2)/np.log(Td1/Td2)
+        return Tlm
 
     def discretized_equations(self,x):
 
@@ -53,10 +60,18 @@ class heatExchanger:
                 Hh_in = Hh[i-1]
                 Hc_in = Hc[i-1]
 
-            Th = IAPWS95(h=Hh[i],P=self.P_primary).T
-            Tc = IAPWS95(h=Hc[i],P=self.P_secondary).T
+            try:
+                Th = IAPWS97(h=Hh[i], P=self.P_primary).T
+                Tc = IAPWS97(h=Hc[i], P=self.P_secondary).T
+
+            except Exception:
+                print(f"Failed at cell {i}")
+                print(f"Hot:  P={self.P_primary}, h={Hh[i]}")
+                print(f"Cold: P={self.P_secondary}, h={Hc[i]}")
+                raise
 
             q = self.ua*(Th-Tc)
+            # print(i, " dT:", Th - Tc)
   
             Rh[i] = self.mh *  (Hh_in - Hh[i]) - q
             Rc[i] = self.mc *  (Hc_in - Hc[i]) + q
@@ -73,8 +88,14 @@ class heatExchanger:
                          self.secondary_hotleg.h,
                          self.n)
 
+        # for i in range(self.n):
+        #     Th = IAPWS97(h=Hh[i], P=self.P_primary).T
+        #     Tc = IAPWS97(h=Hc[i], P=self.P_secondary).T
+        #     print('Hot T:', Th-273.15, ' h: ', Hh[i])
+        #     print('Cold T:', Tc-273.15, ' h: ', Hc[i])
+        #     print("dT:", Th - Tc)
+
         x0 = np.concatenate([Hh, Hc])
-        print(x0)
 
         solution = root(self.discretized_equations, x0)
 
@@ -86,8 +107,8 @@ class heatExchanger:
     def heat_flux(self):
         Q = 0
         for i in range(self.n):
-            Th = IAPWS95(h=self.Hh[i],P=self.P_primary).T
-            Tc = IAPWS95(h=self.Hc[i],P=self.P_secondary).T
+            Th = IAPWS97(h=self.Hh[i],P=self.P_primary).T
+            Tc = IAPWS97(h=self.Hc[i],P=self.P_secondary).T
             
             q = self.ua*(Th-Tc)
             Q += q
@@ -107,18 +128,19 @@ T_secondary_in = 220 + 273.15
 T_secondary_out = 275.6 + 273.15
 
 # Heat capacity
-UA = 500
+UA = 50
 
 #mass flow assuming Q = 1000
-h1 = IAPWS95(T=T_primary_in,P=P_primary).h
-h2 = IAPWS95(T=T_primary_out,P=P_primary).h
-h3 = IAPWS95(T=T_secondary_in ,P=P_secondary).h
-h4 = IAPWS95(T=T_secondary_out ,P=P_secondary).h
+h1 = IAPWS97(T=T_primary_in,P=P_primary).h
+h2 = IAPWS97(T=T_primary_out,P=P_primary).h
+h3 = IAPWS97(T=T_secondary_in ,P=P_secondary,x=0).h
+h4 = IAPWS97(T=T_secondary_out ,P=P_secondary,x=1).h
 
 print(h1,h2,h3,h4)
 
 mh = 1000/(h1-h2)
-mc = 1000/(h3-h4)
+mc = 1000/(h4-h3)
+print(mc)
 steamgenerator = heatExchanger(UA=UA,
                                Th_i = T_primary_in,
                                Th_o = T_primary_out,
@@ -131,9 +153,7 @@ steamgenerator = heatExchanger(UA=UA,
                                P_secondary = P_secondary)
 
 steamgenerator.initial_values()
-print(steamgenerator.Hh)
-print(steamgenerator.Hc)
-Q = steamgenerator.heat_flux()
-Q_analytical = steamgenerator.meanlog()*UA
 
-print(Q,Q_analytical)
+Q = steamgenerator.heat_flux()
+
+print(Q)
