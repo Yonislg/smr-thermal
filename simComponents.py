@@ -1,8 +1,17 @@
-from iapws import IAPWS97
+from CoolProp.CoolProp import PropsSI
 import numpy as np
 import matplotlib.pyplot as plt
 
 from scipy.optimize import root
+
+
+def water_enthalpy(temperature, pressure):
+    return PropsSI("H", "T", temperature, "P", pressure * 1e6, "Water") / 1000
+
+
+def water_temperature(enthalpy, pressure):
+    return PropsSI("T", "H", enthalpy * 1000, "P", pressure * 1e6, "Water")
+
 
 # TODO:
 # initialize a heat exchanger object
@@ -26,10 +35,10 @@ class heatExchanger:
         self.P_primary = P_primary
         self.P_secondary = P_secondary
 
-        self.primary_hotleg = IAPWS97(T=self.Th_i,P=P_primary)
-        self.primary_coldleg = IAPWS97(T=self.Th_o,P=P_primary)
-        self.secondary_hotleg = IAPWS97(T=self.Tc_o,P=P_secondary)
-        self.secondary_coldleg = IAPWS97(T=self.Tc_i,P=P_secondary)
+        self.primary_hotleg = water_enthalpy(self.Th_i, P_primary)
+        self.primary_coldleg = water_enthalpy(self.Th_o, P_primary)
+        self.secondary_hotleg = water_enthalpy(self.Tc_o, P_secondary)
+        self.secondary_coldleg = water_enthalpy(self.Tc_i, P_secondary)
 
 
     def meanlog(ThL,TcL,Th0,Tc0):
@@ -54,15 +63,15 @@ class heatExchanger:
 
         for i in range(self.n):
             if i == 0:
-                Hh_in = self.primary_hotleg.h
-                Hc_in = self.secondary_coldleg.h
+                Hh_in = self.primary_hotleg
+                Hc_in = self.secondary_coldleg
             else:
                 Hh_in = Hh[i-1]
                 Hc_in = Hc[i-1]
 
             try:
-                Th = IAPWS97(h=Hh[i], P=self.P_primary).T
-                Tc = IAPWS97(h=Hc[i], P=self.P_secondary).T
+                Th = water_temperature(Hh[i], self.P_primary)
+                Tc = water_temperature(Hc[i], self.P_secondary)
 
             except Exception:
                 print(f"Failed at cell {i}")
@@ -81,16 +90,16 @@ class heatExchanger:
     def initial_values(self):
         #inital guess
 
-        Hh = np.linspace(self.primary_hotleg.h,
-                         self.primary_coldleg.h,
+        Hh = np.linspace(self.primary_hotleg,
+                         self.primary_coldleg,
                          self.n)
-        Hc = np.linspace(self.secondary_coldleg.h,
-                         self.secondary_hotleg.h,
+        Hc = np.linspace(self.secondary_coldleg,
+                         self.secondary_hotleg,
                          self.n)
 
         # for i in range(self.n):
-        #     Th = IAPWS97(h=Hh[i], P=self.P_primary).T
-        #     Tc = IAPWS97(h=Hc[i], P=self.P_secondary).T
+        #     Th = water_temperature(Hh[i], self.P_primary)
+        #     Tc = water_temperature(Hc[i], self.P_secondary)
         #     print('Hot T:', Th-273.15, ' h: ', Hh[i])
         #     print('Cold T:', Tc-273.15, ' h: ', Hc[i])
         #     print("dT:", Th - Tc)
@@ -107,8 +116,8 @@ class heatExchanger:
     def heat_flux(self):
         Q = 0
         for i in range(self.n):
-            Th = IAPWS97(h=self.Hh[i],P=self.P_primary).T
-            Tc = IAPWS97(h=self.Hc[i],P=self.P_secondary).T
+            Th = water_temperature(self.Hh[i], self.P_primary)
+            Tc = water_temperature(self.Hc[i], self.P_secondary)
             
             q = self.ua*(Th-Tc)
             Q += q
@@ -117,7 +126,7 @@ class heatExchanger:
 
 
 # standard steamgenerator parameters pwr
-N = 5 # number of elements
+N = 20 # number of elements
 # primary side
 P_primary = 15.5
 T_primary_in = 315 + 273.15
@@ -131,10 +140,10 @@ T_secondary_out = 275.6 + 273.15
 UA = 50
 
 #mass flow assuming Q = 1000
-h1 = IAPWS97(T=T_primary_in,P=P_primary).h
-h2 = IAPWS97(T=T_primary_out,P=P_primary).h
-h3 = IAPWS97(T=T_secondary_in ,P=P_secondary,x=0).h
-h4 = IAPWS97(T=T_secondary_out ,P=P_secondary,x=1).h
+h1 = water_enthalpy(T_primary_in, P_primary)
+h2 = water_enthalpy(T_primary_out, P_primary)
+h3 = water_enthalpy(T_secondary_in, P_secondary)
+h4 = water_enthalpy(T_secondary_out, P_secondary)
 
 print(h1,h2,h3,h4)
 

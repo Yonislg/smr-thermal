@@ -11,7 +11,8 @@ A bonus idea is to do an HTR where the graphite also functions as thermal buffer
 
 ## Packages used
 
-iapws
+CoolProp (simComponents.py)
+iapws (basic-rankine.py)
 
 ## Rankine (steady state)
 
