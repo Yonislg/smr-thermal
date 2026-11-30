@@ -23,7 +23,6 @@ def water_temperature(enthalpy, pressure):
 
 class heatExchanger:
     def __init__(self, UA,Th_i,Th_o,Tc_i,Tc_o, mh, mc, n,P_primary,P_secondary):
-        self.UA = UA
         self.ua = UA/n
         self.Th_i = Th_i
         self.Th_o = Th_o
@@ -70,8 +69,12 @@ class heatExchanger:
                 Hc_in = Hc[i-1]
 
             try:
-                Th = water_temperature(Hh[i], self.P_primary)
-                Tc = water_temperature(Hc[i], self.P_secondary)
+                Th2 = water_temperature(Hh[i], self.P_primary)
+                Tc2 = water_temperature(Hc[i], self.P_secondary)
+                Th1 = water_temperature(Hh_in, self.P_primary)
+                Tc1 = water_temperature(Hc_in, self.P_secondary)
+                dT_in = Th1-Tc1
+                dT_out = Th2-Tc2
 
             except Exception:
                 print(f"Failed at cell {i}")
@@ -79,8 +82,7 @@ class heatExchanger:
                 print(f"Cold: P={self.P_secondary}, h={Hc[i]}")
                 raise
 
-            q = self.ua*(Th-Tc)
-            # print(i, " dT:", Th - Tc)
+            q = self.ua*0.5*(dT_in+dT_out)
   
             Rh[i] = self.mh *  (Hh_in - Hh[i]) - q
             Rc[i] = self.mc *  (Hc_in - Hc[i]) + q
@@ -106,18 +108,24 @@ class heatExchanger:
 
         x0 = np.concatenate([Hh, Hc])
 
-        solution = root(self.discretized_equations, x0)
+        solution = root(self.discretized_equations, x0,method='hybr')
 
         self.Hh = solution.x[:self.n]
         self.Hc = solution.x[self.n:]
+        print(self.Hh)
+        print(self.Hc)
 
         return self.Hh,self.Hc
 
     def heat_flux(self):
         Q = 0
         for i in range(self.n):
-            Th = water_temperature(self.Hh[i], self.P_primary)
-            Tc = water_temperature(self.Hc[i], self.P_secondary)
+            if i ==0:
+                Th = water_temperature(0.5*(self.primary_hotleg+self.Hh[i]), self.P_primary)
+                Tc = water_temperature(0.5*(self.secondary_coldleg+self.Hc[i]), self.P_secondary)
+            else:
+                Th = water_temperature(0.5*(self.Hh[i-1]+self.Hh[i]), self.P_primary)
+                Tc = water_temperature(0.5*(self.Hc[i-1]+self.Hc[i]), self.P_secondary)
             
             q = self.ua*(Th-Tc)
             Q += q
@@ -137,7 +145,7 @@ T_secondary_in = 220 + 273.15
 T_secondary_out = 275.6 + 273.15
 
 # Heat capacity
-UA = 50
+UA = 45.5
 
 #mass flow assuming Q = 1000
 h1 = water_enthalpy(T_primary_in, P_primary)
@@ -149,6 +157,7 @@ print(h1,h2,h3,h4)
 
 mh = 1000/(h1-h2)
 mc = 1000/(h4-h3)
+print(mh)
 print(mc)
 steamgenerator = heatExchanger(UA=UA,
                                Th_i = T_primary_in,
